@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>75 Hard</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #0C0C0C; color: #fff; }
+    body { font-family: -apple-system, 'Inter', 'Helvetica Neue', sans-serif; -webkit-font-smoothing: antialiased; }
+    #root { min-height: 100%; }
+    textarea { font-family: inherit; }
+    ::-webkit-scrollbar { width: 0; }
+    button:focus-visible { outline: 2px solid #F5A623; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // ── Constants ─────────────────────────────────────────────────
+    const START = new Date("2026-07-15T00:00:00");
+    const DAYS  = 75;
+    const LS_KEY = "75hard-app-v1";
+
+    const dateFor = (i) => { const d = new Date(START); d.setDate(d.getDate() + i); return d; };
+    const todayIdx = () => {
+      const t = new Date(); t.setHours(0,0,0,0);
+      const s = new Date(START); s.setHours(0,0,0,0);
+      return Math.min(Math.max(Math.floor((t - s) / 86400000), 0), DAYS - 1);
+    };
+    const isSun = (i) => dateFor(i).getDay() === 0;
+    const fmtDate = (d) => d.toLocaleDateString("en-US", { weekday:"long", month:"short", day:"numeric" });
+
+    // ── Philosophies ──────────────────────────────────────────────
+    const PHIL = [
+      { name:"KAIZEN",        kanji:"改善",    meaning:"Continuous Improvement", glyph:"改", color:"#F5A623",
+        lines:["You don't need a massive transformation overnight.","You need one small win today.","One rep. One page. One step.","Tiny actions repeated daily become life-changing results."] },
+      { name:"IKIGAI",        kanji:"生き甲斐", meaning:"Reason For Living",       glyph:"生", color:"#E8834A",
+        lines:["Most people ask, 'What do you do?'","The better question is, 'Why do you do it?'","When your purpose is clear, discipline becomes easier.","A strong why carries you through the hardest days."] },
+      { name:"HARA HACHI BU", kanji:"腹八分",  meaning:"Eat Until 80% Full",     glyph:"腹", color:"#A8CC7A",
+        lines:["Stop eating when you're satisfied, not stuffed.","Fuel your body — don't slow it down.","More energy. Better focus. Better recovery.","The goal is performance, not fullness."] },
+      { name:"SHŪCHŪ",        kanji:"集中",    meaning:"Deep Focus",              glyph:"集", color:"#7AB8CC",
+        lines:["Your brain loves rituals.","Create a cue before each workout: a breath, a song.","Over time, your mind learns: this means it's time.","Discipline becomes automatic."] },
+      { name:"SEIRI & SEITON",kanji:"整理・整頓",meaning:"Sort & Organize",       glyph:"整", color:"#CC9A7A",
+        lines:["Your environment shapes your mindset.","A messy life creates distractions you don't even notice.","Clear your space. Clear your thoughts.","Set your week up on Sunday — so weekdays run themselves."] },
+      { name:"KINTSUGI",      kanji:"金継ぎ",  meaning:"Golden Repair",           glyph:"金", color:"#E8C94A",
+        lines:["Broken pottery repaired with gold.","Your hard days don't make you weaker.","They become part of your story and your strength.","Every scar is a seam of gold."] },
+      { name:"WABI-SABI",     kanji:"侘寂",    meaning:"Beauty in Imperfection",  glyph:"侘", color:"#B8A0CC",
+        lines:["Stop waiting for the perfect moment.","The perfect time rarely comes.","Start with what you have.","Progress belongs to people who move before they're ready."] },
+      { name:"KEIZOKU",       kanji:"継続",    meaning:"Consistency",             glyph:"継", color:"#CC7A7A",
+        lines:["Motivation is unreliable.","Consistency isn't.","What you repeat every day eventually becomes who you are.","Small actions compound into extraordinary results."] },
+    ];
+
+    // ── Tasks ─────────────────────────────────────────────────────
+    const BASE = [
+      { id:"gym",      icon:"🏋️", label:"Morning Gym",           detail:"45 min · indoors · pre-lift ritual (Shūchū)",       slot:"Morning" },
+      { id:"breath",   icon:"🫁", label:"Breathwork",             detail:"One session · reset your nervous system",            slot:"Morning" },
+      { id:"walk",     icon:"🚶", label:"Walk / Sauna",           detail:"45 min · outdoors · move before you're motivated",   slot:"Evening" },
+      { id:"water",    icon:"💧", label:"1 Gallon Water",         detail:"128 oz · small actions compounded (Kaizen)",         slot:"Daily"   },
+      { id:"photo",    icon:"📸", label:"Progress Photo",         detail:"Witness the compound effect",                        slot:"Daily"   },
+      { id:"talk",     icon:"🤝", label:"Talk to Someone IRL",    detail:"Real conversation · no screens between you",         slot:"Daily"   },
+      { id:"noairpod", icon:"🔇", label:"No AirPods",             detail:"Stay present · hear the world around you",           slot:"Rules"   },
+      { id:"nonico",   icon:"🚫", label:"No Nicotine",            detail:"Full break · not reduced, not 'just one'",           slot:"Rules"   },
+      { id:"noalc",    icon:"🍷", label:"No Alcohol",             detail:"Zero · decide this before every social event",       slot:"Rules"   },
+      { id:"nojunk",   icon:"🥗", label:"No Junk / Takeaway",     detail:"Hara Hachi Bu · fuel the body, don't fill it",      slot:"Rules"   },
+      { id:"nophone",  icon:"📵", label:"Reduced Phone / Social", detail:"Seiri & Seiton · clear your space, clear your mind", slot:"Rules"   },
+      { id:"read",     icon:"📖", label:"Read 10 Pages",          detail:"Non-fiction · before bed · feed your Ikigai",        slot:"Night"   },
+    ];
+    const PREP = { id:"prep", icon:"🍳", label:"Meal Prep", detail:"Seiri & Seiton · sort, organise, set the week up right", slot:"Sunday" };
+    const SLOTS = ["Morning","Evening","Daily","Rules","Night","Sunday"];
+
+    const tasksFor = (i) => isSun(i) ? [...BASE, PREP] : BASE;
+
+    // ── Storage helpers ───────────────────────────────────────────
+    const load = () => {
+      try { const r = localStorage.getItem(LS_KEY); return r ? JSON.parse(r) : { progress:{}, why:"" }; }
+      catch { return { progress:{}, why:"" }; }
+    };
+    const persist = (data) => {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch {}
+    };
+
+    // ── App ───────────────────────────────────────────────────────
+    function App() {
+      const init = load();
+      const [progress, setProgress] = useState(init.progress);
+      const [why, setWhy]           = useState(init.why);
+      const [day,  setDay]          = useState(todayIdx());
+      const [view, setView]         = useState("daily");
+      const [editWhy, setEditWhy]   = useState(false);
+      const [philOpen, setPhilOpen] = useState(true);
+      const whyRef = useRef(null);
+      const ti = todayIdx();
+
+      const saveAll = (p, w) => { persist({ progress: p, why: w }); };
+
+      const toggle = (d, id) => {
+        const k = `d${d}`;
+        const np = { ...progress, [k]: { ...(progress[k]||{}), [id]: !(progress[k]?.[id]) } };
+        setProgress(np);
+        saveAll(np, why);
+      };
+
+      const updateWhy = (w) => { setWhy(w); saveAll(progress, w); };
+
+      const compFor = (i) => {
+        const k = `d${i}`; const tasks = tasksFor(i);
+        const done = tasks.filter(t => progress[k]?.[t.id]).length;
+        return { done, total: tasks.length, full: done === tasks.length };
+      };
+
+      const completedDays = Array.from({length:DAYS},(_,i) => compFor(i).full).filter(Boolean).length;
+
+      const streak = (() => {
+        let s = 0;
+        for (let i = ti - 1; i >= 0; i--) { if (compFor(i).full) s++; else break; }
+        return s;
+      })();
+
+      const { done, total, full } = compFor(day);
+      const tasks = tasksFor(day);
+      const k = `d${day}`;
+      const dd = dateFor(day);
+      const isToday = day === ti;
+      const now = new Date(); now.setHours(0,0,0,0);
+      const dDate = new Date(dd); dDate.setHours(0,0,0,0);
+      const isPast = dDate < now;
+      const phil = PHIL[day % PHIL.length];
+
+      const lbl = { fontSize:10, fontWeight:800, letterSpacing:3, textTransform:"uppercase" };
+
+      return (
+        <div style={{ background:"#0C0C0C", minHeight:"100vh", paddingBottom:60 }}>
+          <div style={{ maxWidth:500, margin:"0 auto", padding:"env(safe-area-inset-top) 20px 0" }}>
+
+            {/* ── HEADER ── */}
+            <div style={{ paddingTop:28 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+                <div>
+                  <div style={{ ...lbl, color:"#F5A623", marginBottom:5 }}>75 Hard · Jul 15 → Sep 27</div>
+                  <div style={{ fontSize:48, fontWeight:900, lineHeight:1, letterSpacing:-2 }}>
+                    {completedDays}<span style={{ color:"#222", fontWeight:400, fontSize:30 }}>/75</span>
+                  </div>
+                  <div style={{ ...lbl, color:"#2A2A2A", marginTop:4 }}>Days Complete</div>
+                </div>
+                <div style={{ textAlign:"right" }}>
+                  <div style={{ ...lbl, color:"#2A2A2A", marginBottom:4 }}>Streak</div>
+                  <div style={{ fontSize:38, fontWeight:900, color: streak > 0 ? "#F5A623" : "#1E1E1E", lineHeight:1 }}>
+                    {streak}<span style={{ fontSize:14, fontWeight:400, color:"#333" }}> days</span>
+                  </div>
+                  <div style={{ ...lbl, color:"#2A2A2A", marginTop:3 }}>継続 Keizoku</div>
+                </div>
+              </div>
+
+              {/* Progress bar */}
+              <div style={{ marginTop:22, height:3, background:"#181818", borderRadius:2 }}>
+                <div style={{ height:"100%", width:`${(completedDays/DAYS)*100}%`, background:"linear-gradient(90deg,#9A5F00,#F5A623,#FFD47A)", borderRadius:2, transition:"width 0.5s ease" }} />
+              </div>
+
+              {/* Ikigai */}
+              <div style={{ marginTop:18, background:"#0F0F0F", border:"1px solid #181818", borderRadius:12, padding:"13px 15px" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom: editWhy || why ? 8 : 0 }}>
+                  <div style={{ ...lbl, color:"#E8834A" }}>Ikigai 生き甲斐 · Your Why</div>
+                  <button onClick={() => { setEditWhy(!editWhy); if (!editWhy) setTimeout(() => whyRef.current?.focus(), 50); }}
+                    style={{ background:"none", border:"none", color:"#444", cursor:"pointer", fontSize:10, fontWeight:800, letterSpacing:2, textTransform:"uppercase" }}>
+                    {editWhy ? "done" : "edit"}
+                  </button>
+                </div>
+                {editWhy
+                  ? <textarea ref={whyRef} value={why} onChange={e => updateWhy(e.target.value)}
+                      placeholder="Why are you doing 75 Hard? Be specific — this carries you through the hard days."
+                      style={{ width:"100%", background:"transparent", border:"none", color:"#AAA", fontSize:13, lineHeight:1.65, resize:"none", outline:"none", minHeight:64, boxSizing:"border-box" }} />
+                  : <div style={{ fontSize:13, color: why ? "#777" : "#2E2E2E", fontStyle: why ? "normal" : "italic", lineHeight:1.65 }}>
+                      {why || "Tap edit — a strong why carries you through the hardest days."}
+                    </div>
+                }
+              </div>
+
+              {/* Tabs */}
+              <div style={{ display:"flex", gap:6, marginTop:18 }}>
+                {[["daily","Daily"],["overview","Overview"]].map(([v,l]) => (
+                  <button key={v} onClick={() => setView(v)} style={{
+                    padding:"9px 22px", borderRadius:6, border:"none", cursor:"pointer",
+                    fontWeight:800, fontSize:10, letterSpacing:2, textTransform:"uppercase",
+                    background: view===v ? "#F5A623" : "#141414",
+                    color: view===v ? "#000" : "#444", transition:"all 0.18s"
+                  }}>{l}</button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── DAILY ── */}
+            {view === "daily" && (
+              <div style={{ paddingTop:22 }}>
+
+                {/* Day nav */}
+                <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:8 }}>
+                  <button onClick={() => setDay(d => Math.max(0,d-1))} disabled={day===0}
+                    style={{ background:"#141414", border:"none", color: day===0 ? "#222":"#666", width:40, height:40, borderRadius:8, cursor: day===0 ? "default":"pointer", fontSize:22, display:"flex", alignItems:"center", justifyContent:"center" }}>‹</button>
+                  <div style={{ textAlign:"center" }}>
+                    <div style={{ fontSize:15, fontWeight:700 }}>{fmtDate(dd)}</div>
+                    <div style={{ fontSize:11, color:"#444", marginTop:2 }}>
+                      {isToday ? <span style={{ color:"#F5A623" }}>● Today · Day {day+1}</span> : <span>Day {day+1}</span>}
+                      {isSun(day) && <span style={{ color:"#A8CC7A" }}> · Meal Prep</span>}
+                    </div>
+                  </div>
+                  <button onClick={() => setDay(d => Math.min(DAYS-1,d+1))} disabled={day===DAYS-1}
+                    style={{ background:"#141414", border:"none", color: day===DAYS-1 ? "#222":"#666", width:40, height:40, borderRadius:8, cursor: day===DAYS-1 ? "default":"pointer", fontSize:22, display:"flex", alignItems:"center", justifyContent:"center" }}>›</button>
+                </div>
+
+                {!isToday && (
+                  <div style={{ textAlign:"center", marginBottom:10 }}>
+                    <button onClick={() => setDay(ti)} style={{ background:"none", border:"none", color:"#F5A623", fontSize:10, letterSpacing:2, textTransform:"uppercase", cursor:"pointer", fontWeight:800 }}>→ Jump to Today</button>
+                  </div>
+                )}
+
+                {/* Status banner */}
+                {full ? (
+                  <div style={{ background:"#0D1F0D", border:"1px solid #1A4A1A", borderRadius:10, padding:"13px 16px", marginBottom:18, display:"flex", alignItems:"center", gap:12 }}>
+                    <span style={{ fontSize:22 }}>🔥</span>
+                    <div>
+                      <div style={{ fontSize:13, fontWeight:800, color:"#4ECA4E" }}>Day {day+1} complete. No resets today.</div>
+                      <div style={{ fontSize:11, color:"#1E4A1E", marginTop:2 }}>Kintsugi 金継ぎ — every day you show up makes you stronger.</div>
+                    </div>
+                  </div>
+                ) : isPast && done < total ? (
+                  <div style={{ background:"#1A0D0D", border:"1px solid #3A1A1A", borderRadius:10, padding:"13px 16px", marginBottom:18, display:"flex", alignItems:"center", gap:12 }}>
+                    <span style={{ fontSize:22, color:"#E8C94A" }}>金</span>
+                    <div>
+                      <div style={{ fontSize:13, fontWeight:800, color:"#CC7A4A" }}>Kintsugi moment.</div>
+                      <div style={{ fontSize:11, color:"#5A2A2A", marginTop:2 }}>Broken pottery repaired with gold. This day is part of your story — not the end of it.</div>
+                    </div>
+                  </div>
+                ) : done > 0 ? (
+                  <div style={{ background:"#12100A", border:"1px solid #2A2010", borderRadius:10, padding:"13px 16px", marginBottom:18, display:"flex", alignItems:"center", gap:12 }}>
+                    <span style={{ fontSize:22 }}>侘</span>
+                    <div>
+                      <div style={{ fontSize:13, fontWeight:800, color:"#C8A84A" }}>Keep going — Wabi-Sabi.</div>
+                      <div style={{ fontSize:11, color:"#4A3A14", marginTop:2 }}>Start with what you have. Progress belongs to people who move before they're ready.</div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Philosophy card */}
+                <div style={{ background:"#0F0F0F", border:`1px solid ${phil.color}25`, borderRadius:12, marginBottom:20, overflow:"hidden" }}>
+                  <button onClick={() => setPhilOpen(o => !o)}
+                    style={{ width:"100%", background:"none", border:"none", cursor:"pointer", padding:"13px 16px", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+                      <div style={{ width:38, height:38, borderRadius:8, background:`${phil.color}18`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:19, color:phil.color, fontWeight:700, flexShrink:0 }}>{phil.glyph}</div>
+                      <div style={{ textAlign:"left" }}>
+                        <div style={{ fontSize:12, fontWeight:800, color:phil.color, letterSpacing:2 }}>{phil.name} {phil.kanji}</div>
+                        <div style={{ fontSize:10, color:"#3A3A3A", letterSpacing:1, textTransform:"uppercase", marginTop:1 }}>{phil.meaning}</div>
+                      </div>
+                    </div>
+                    <span style={{ color:"#2A2A2A", fontSize:14 }}>{philOpen ? "▲" : "▼"}</span>
+                  </button>
+                  {philOpen && (
+                    <div style={{ padding:"0 16px 14px", borderTop:`1px solid ${phil.color}18` }}>
+                      {phil.lines.map((line,i) => (
+                        <div key={i} style={{ fontSize:13, color: i===0 ? "#CCC":"#555", marginTop: i===0 ? 12:6, lineHeight:1.55, fontStyle: i>0 ? "italic":"normal" }}>{line}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Task slots */}
+                {SLOTS.map(slot => {
+                  const st = tasks.filter(t => t.slot === slot);
+                  if (!st.length) return null;
+                  return (
+                    <div key={slot} style={{ marginBottom:20 }}>
+                      <div style={{ ...lbl, color:"#252525", marginBottom:10 }}>{slot}</div>
+                      {st.map(task => {
+                        const checked = !!(progress[k]?.[task.id]);
+                        return (
+                          <div key={task.id} onClick={() => toggle(day, task.id)}
+                            style={{ display:"flex", alignItems:"center", gap:14, padding:"13px 15px", background: checked?"#0D180D":"#111", border:`1px solid ${checked?"#1A3A1A":"#1C1C1C"}`, borderRadius:10, marginBottom:8, cursor:"pointer", transition:"all 0.15s", userSelect:"none", WebkitUserSelect:"none" }}>
+                            <div style={{ width:22, height:22, borderRadius:6, flexShrink:0, border:`2px solid ${checked?"#4ECA4E":"#282828"}`, background: checked?"#4ECA4E":"transparent", display:"flex", alignItems:"center", justifyContent:"center", transition:"all 0.15s" }}>
+                              {checked && <span style={{ fontSize:11, fontWeight:900, color:"#000", lineHeight:1 }}>✓</span>}
+                            </div>
+                            <span style={{ fontSize:20, flexShrink:0 }}>{task.icon}</span>
+                            <div style={{ flex:1 }}>
+                              <div style={{ fontSize:14, fontWeight:700, color: checked?"#2A4A2A":"#DEDEDE", textDecoration: checked?"line-through":"none" }}>{task.label}</div>
+                              <div style={{ fontSize:10, color:"#2E2E2E", marginTop:3, lineHeight:1.4 }}>{task.detail}</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+
+                {/* Dot counter */}
+                <div style={{ padding:"12px 16px", background:"#0F0F0F", borderRadius:10, display:"flex", alignItems:"center", justifyContent:"space-between", marginTop:4 }}>
+                  <div style={{ fontSize:11, color:"#333" }}>{done}/{total} today</div>
+                  <div style={{ display:"flex", gap:5, alignItems:"center" }}>
+                    {tasks.map((_,i) => (
+                      <div key={i} style={{ width:7, height:7, borderRadius:"50%", background: i<done?"#F5A623":"#1E1E1E", transition:"background 0.2s" }} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ── OVERVIEW ── */}
+            {view === "overview" && (
+              <div style={{ paddingTop:22 }}>
+                <div style={{ ...lbl, color:"#252525", marginBottom:14 }}>Tap a day to open it</div>
+
+                {/* Calendar grid */}
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(7, 1fr)", gap:3, marginBottom:4 }}>
+                  {["S","M","T","W","T","F","S"].map((d,i) => (
+                    <div key={i} style={{ textAlign:"center", fontSize:9, color:"#2A2A2A", fontWeight:800, letterSpacing:1, paddingBottom:3 }}>{d}</div>
+                  ))}
+                </div>
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(7, 1fr)", gap:3 }}>
+                  {/* July 15 = Wednesday → 3 offset cells */}
+                  <div /><div /><div />
+                  {Array.from({length:DAYS},(_,i) => {
+                    const { done, total, full } = compFor(i);
+                    const d = new Date(dateFor(i)); d.setHours(0,0,0,0);
+                    const n = new Date(); n.setHours(0,0,0,0);
+                    const past = d < n, today = d.getTime()===n.getTime(), sel = i===day;
+                    const partial = done>0 && !full;
+                    let bg="#111", border="#1A1A1A", numColor="#2A2A2A";
+                    if (full)              { bg="#0D1C0D"; border="#184A18"; numColor="#4ECA4E"; }
+                    else if (partial&&past){ bg="#1A1208"; border="#3A2A0A"; numColor="#7A5A1A"; }
+                    else if (past)         { bg="#180D0D"; border="#3A1212"; numColor="#4A1A1A"; }
+                    else if (today)        { numColor="#F5A623"; }
+                    if (today||sel)        border="#F5A623";
+                    return (
+                      <div key={i} onClick={() => { setDay(i); setView("daily"); }}
+                        style={{ aspectRatio:"1", borderRadius:6, background:bg, border:`1px solid ${border}`, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", cursor:"pointer", position:"relative", transition:"all 0.1s" }}>
+                        <div style={{ fontSize:8, fontWeight:900, color:numColor }}>{i+1}</div>
+                        {full && <div style={{ width:4, height:4, borderRadius:"50%", background:"#4ECA4E", marginTop:1 }} />}
+                        {today && <div style={{ position:"absolute", top:2, right:2, width:3, height:3, borderRadius:"50%", background:"#F5A623" }} />}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Stats */}
+                <div style={{ marginTop:20, display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8 }}>
+                  {[
+                    { label:"Complete",  value:completedDays,                               color:"#4ECA4E" },
+                    { label:"Remaining", value:DAYS-completedDays,                          color:"#F5A623" },
+                    { label:"% Done",    value:`${Math.round((completedDays/DAYS)*100)}%`,  color:"#666"    },
+                  ].map(({label,value,color}) => (
+                    <div key={label} style={{ background:"#0F0F0F", borderRadius:10, padding:"14px 10px", textAlign:"center" }}>
+                      <div style={{ fontSize:26, fontWeight:900, color }}>{value}</div>
+                      <div style={{ ...lbl, color:"#252525", marginTop:3 }}>{label}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Philosophy index */}
+                <div style={{ marginTop:28 }}>
+                  <div style={{ ...lbl, color:"#252525", marginBottom:14 }}>The 8 Principles</div>
+                  {PHIL.map((p,i) => (
+                    <div key={i} style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 14px", background:"#0F0F0F", border:`1px solid ${p.color}18`, borderRadius:10, marginBottom:8 }}>
+                      <div style={{ width:34, height:34, borderRadius:7, background:`${p.color}15`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, color:p.color, fontWeight:800, flexShrink:0 }}>{p.glyph}</div>
+                      <div>
+                        <div style={{ fontSize:12, fontWeight:800, color:p.color, letterSpacing:1 }}>{p.name}</div>
+                        <div style={{ fontSize:10, color:"#2E2E2E", letterSpacing:1, textTransform:"uppercase", marginTop:2 }}>{p.meaning}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
